@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report Industria 2025 - Mappatura Distretti Completa</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary: #0f172a;      /* Blu scuro corporate */
+            --accent: #2563eb;       /* Blu acceso */
+            --secondary: #64748b;    /* Grigio testo */
+            --bg-light: #f8fafc;     /* Sfondo chiaro */
+            --surface: #ffffff;      /* Superfici schede */
+            
+            /* Colori Settori (Aggiunti 6 nuovi) */
+            --col-meccanica: #3b82f6;
+            --col-auto: #ef4444;
+            --col-pharma: #10b981;
+            --col-fashion: #d946ef;
+            --col-food: #f59e0b;
+            --col-metal: #6366f1;
+            --col-gommaplastica: #f97316; /* NEW */
+            --col-legnocarta: #a16207;   /* NEW */
+            --col-mobili: #c2410c;       /* NEW */
+            --col-chimica: #059669;      /* NEW */
+            --col-elettricita: #1e40af;  /* NEW */
+            --col-elettronica: #8b5cf6;  /* NEW */
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-light);
+            color: var(--primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        header {
+            background: var(--surface);
+            padding: 15px 30px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            z-index: 20;
+        }
+
+        header h1 { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+        .source-tag { font-size: 0.75rem; background: #e0f2fe; color: #0369a1; padding: 4px 8px; border-radius: 4px; font-weight: 600; }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 380px;
+            background: var(--surface);
+            border-right: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            box-shadow: 4px 0 15px rgba(0,0,0,0.02);
+            z-index: 10;
+        }
+
+        .sector-card {
+            padding: 20px;
+            border-bottom: 1px solid #f1f5f9;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .sector-card:hover { background-color: #f8fafc; }
+        .sector-card.active { background-color: #eff6ff; }
+        .sector-card.active::before {
+            content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+            background: var(--accent);
+        }
+
+        .sector-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .sector-title { font-weight: 700; font-size: 1rem; color: var(--primary); }
+        .sector-export { font-size: 0.8rem; font-weight: 600; color: var(--accent); background: #dbeafe; padding: 2px 8px; border-radius: 12px; }
+
+        .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+        .kpi-item { font-size: 0.8rem; color: var(--secondary); }
+        .kpi-value { font-weight: 600; color: var(--primary); display: block; }
+
+        .prod-badge {
+            margin-top: 10px;
+            font-size: 0.75rem;
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+        
+        .prod-high { background: #dcfce7; color: #166534; }
+        .prod-med { background: #fef9c3; color: #854d0e; }
+        .prod-low { background: #fee2e2; color: #991b1b; }
+
+        #map { flex: 1; background: #cbd5e1; }
+
+        /* INFO PANEL (Bottom Right Overlay) - Re-integrato */
+        .info-panel {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            width: 400px; /* Larghezza maggiore per i dettagli */
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(5px);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            z-index: 1000;
+            border: 1px solid #e2e8f0;
+            max-height: 500px;
+            overflow-y: hidden;
+            display: none;
+            flex-direction: column;
+        }
+        .info-panel.visible { display: flex; animation: slideUp 0.3s ease-out; }
+
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        .tabs { display: flex; border-bottom: 1px solid #e5e7eb; margin-bottom: 15px; }
+        .tab-btn {
+            padding: 10px 15px;
+            cursor: pointer;
+            font-weight: 600;
+            color: var(--secondary);
+            border-bottom: 3px solid transparent;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+        }
+        .tab-btn.active {
+            color: var(--accent);
+            border-bottom-color: var(--accent);
+        }
+
+        .tab-content { padding-top: 5px; max-height: 400px; overflow-y: auto; display: none; }
+        .tab-content.active { display: block; }
+
+        .company-list, .district-list { list-style: none; padding: 0; }
+        .company-item, .district-item { margin-bottom: 12px; font-size: 0.9rem; }
+        .company-name { font-weight: 600; color: var(--primary); }
+        .company-desc { font-size: 0.8rem; color: var(--secondary); }
+        
+        .district-item h4 { font-size: 1rem; color: var(--accent); margin-bottom: 5px; }
+
+        /* LEAFLET CUSTOMIZATIONS */
+        .leaflet-popup-content-wrapper { border-radius: 8px; font-family: 'Inter', sans-serif; }
+        .leaflet-popup-content h3 { font-size: 1rem; font-weight: 700; margin-bottom: 5px; color: var(--primary); }
+        .leaflet-popup-content p { margin: 3px 0; font-size: 0.85rem; color: var(--secondary); }
+        .popup-stat { font-weight: 600; color: var(--primary); }
+
+        .map-legend {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: white;
+            padding: 10px 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+            font-size: 0.8rem;
+        }
+        .legend-circle { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🏭 Mappatura Industria Italiana <span style="font-weight:300; font-size: 0.9em; margin-left:10px;">| Analisi 12 Settori 2025</span></h1>
+        <span class="source-tag">Fonte: Report Confindustria 2025</span>
+    </header>
+
+    <div class="main-container">
+        <div class="sidebar" id="sectorList">
+            </div>
+
+        <div id="map"></div>
+        
+        <div class="map-legend">
+            <strong>Dimensione Bolla:</strong> Proporzionale al Fatturato<br>
+            <span style="color:#64748b; font-size:0.75rem;">Dati stimati aggregati per distretto</span>
+        </div>
+
+        <div class="info-panel" id="infoPanel">
+            <div class="tabs">
+                <div class="tab-btn active" data-tab="panoramica" onclick="switchTab('panoramica', event)">Panoramica</div>
+                <div class="tab-btn" data-tab="topPlayers" onclick="switchTab('topPlayers', event)">Top Player</div>
+                <div class="tab-btn" data-tab="distrettiDettaglio" onclick="switchTab('distrettiDettaglio', event)">Analisi Distretti</div>
+            </div>
+            
+            <div id="panoramica" class="tab-content active"></div>
+            <div id="topPlayers" class="tab-content"></div>
+            <div id="distrettiDettaglio" class="tab-content"></div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // --- DATASET COMPLETO (12 SETTORI) ---
+        const sectors = [
+            {
+                id: 'meccanica', name: 'Meccanica Strumentale', color: 'var(--col-meccanica)', exportShare: '17,1%', productivity: '82 k€/addetto', prodLevel: 'prod-high', totalTurnover: '55 Mld €',
+                desc: 'La spina dorsale dell\'export. Leader mondiali nel packaging e macchine utensili.',
+                topCompanies: ['IMA Group', 'Interpump', 'Sacmi', 'GD', 'Danieli'],
+                districts: [
+                    { name: 'Packaging Valley (BO-PR)', lat: 44.500, lng: 11.350, turnover: 14.2, workers: 32000, notes: 'Macchine confezionamento e automazione.' },
+                    { name: 'Brescia/Bergamo Meccanica', lat: 45.650, lng: 10.100, turnover: 12.8, workers: 35000, notes: 'Macchine utensili, componentistica.' },
+                    { name: 'Vicenza Meccanica', lat: 45.550, lng: 11.550, turnover: 9.5, workers: 24000, notes: 'Lavorazione oro/legno, concia.' }
+                ]
+            },
+            {
+                id: 'auto', name: 'Automotive', color: 'var(--col-auto)', exportShare: '7,3%', productivity: '115 k€/addetto', prodLevel: 'prod-high', totalTurnover: '80+ Mld €',
+                desc: 'Settore in trasformazione. Piemonte leader per volumi, Emilia per lusso.',
+                topCompanies: ['Stellantis Europe', 'Ferrari', 'Iveco Group', 'Brembo', 'Lamborghini'],
+                districts: [
+                    { name: 'Torino Automotive', lat: 45.030, lng: 7.638, turnover: 23.5, workers: 58000, notes: 'Sede R&D, Stellantis (include veicoli commerciali al polo produttivo di Atessa in Abruzzo), Iveco. Mass market' },
+                    { name: 'Motor Valley (MO-BO)', lat: 44.595, lng: 11.050, turnover: 16.8, workers: 28000, notes: 'Ferrari, Lamborghini, Ducati. Altissima redditività.' },
+                    { name: 'Brescia Componentistica', lat: 45.541, lng: 10.211, turnover: 10.5, workers: 16000, notes: 'Fonderie, freni (Brembo), componentistica motore.' }
+                ]
+            },
+            {
+                id: 'pharma', name: 'Farmaceutica', color: 'var(--col-pharma)', exportShare: '8,6%', productivity: '105+ k€/addetto', prodLevel: 'prod-high', totalTurnover: '49 Mld €',
+                desc: 'Produttività tra le più alte. Italia 1° produttore UE.',
+                topCompanies: ['Menarini', 'Chiesi Farmaceutici', 'Recordati', 'Angelini', 'Bracco'],
+                districts: [
+                    { name: 'Polo Farmaceutico Lazio', lat: 41.650, lng: 12.800, turnover: 13.5, workers: 14000, notes: 'Latina/Pomezia. Primo hub per valore export.' },
+                    { name: 'Milano Life Sciences', lat: 45.500, lng: 9.150, turnover: 21.0, workers: 28000, notes: 'Sedi legali, R&D e produzione specializzata.' },
+                    { name: 'Toscana Pharma', lat: 43.800, lng: 11.200, turnover: 6.8, workers: 7500, notes: 'Polo Firenze-Siena. Menarini, Eli Lilly.' }
+                ]
+            },
+            {
+                id: 'food', name: 'Alimentare & Bevande', color: 'var(--col-food)', exportShare: '9,8%', productivity: '68 k€/addetto', prodLevel: 'prod-med', totalTurnover: '170+ Mld €',
+                desc: 'Settore anticiclico. Export in forte crescita (+6%) grazie al Made in Italy.',
+                topCompanies: ['Ferrero', 'Barilla', 'Veronesi', 'Amadori', 'Lavazza'],
+                districts: [
+                    { name: 'Parma Food Valley', lat: 44.800, lng: 10.330, turnover: 18.5, workers: 25000, notes: 'Barilla, Prosciutto di Parma, Conserve.' },
+                    { name: 'Alba-Cuneo Dolciario/Vino', lat: 44.600, lng: 7.950, turnover: 16.2, workers: 12000, notes: 'Ferrero. Alta concentrazione di fatturato.' },
+                    { name: 'Verona Agroalimentare', lat: 45.400, lng: 11.000, turnover: 11.0, workers: 18000, notes: 'Vini, Bauli. Hub logistico.' }
+                ]
+            },
+            {
+                id: 'fashion', name: 'Tessile & Moda', color: 'var(--col-fashion)', exportShare: '10,8%', productivity: '58 k€/addetto', prodLevel: 'prod-med', totalTurnover: '90+ Mld €',
+                desc: 'Leader mondiale lusso, ma soffre costi energia. Moda (+), Tessile (-).',
+                topCompanies: ['Prada Group', 'Giorgio Armani', 'OTB (Diesel)', 'Zegna', 'Moncler'],
+                districts: [
+                    { name: 'Prato Tessile', lat: 43.880, lng: 11.100, turnover: 4.8, workers: 35000, notes: 'Tessuti, filati, fast fashion.' },
+                    { name: 'Biella Lana', lat: 45.560, lng: 8.050, turnover: 1.9, workers: 12000, notes: 'Lana alta gamma. Zegna, Loro Piana.' },
+                    { name: 'Firenze Pelletteria', lat: 43.750, lng: 11.150, turnover: 5.5, workers: 15000, notes: 'Gucci, Ferragamo. Pelletteria di lusso.' }
+                ]
+            },
+            {
+                id: 'metal', name: 'Metallurgia', color: 'var(--col-metal)', exportShare: '5,0%', productivity: '95 k€/addetto', prodLevel: 'prod-high', totalTurnover: '60+ Mld €',
+                desc: 'Energivoro ma strategico. Brescia leader europeo nell\'acciaio elettrico.',
+                topCompanies: ['Marcegaglia', 'Riva Group', 'Arvedi', 'Feralpi', 'Chimet'],
+                districts: [
+                    { name: 'Brescia Siderurgia', lat: 45.580, lng: 10.250, turnover: 19.5, workers: 18000, notes: 'Acciaio elettrico, tondo per cemento.' },
+                    { name: 'Cremona Acciai', lat: 45.150, lng: 10.020, turnover: 7.8, workers: 4000, notes: 'Acciai speciali piani (Arvedi).' }
+                ]
+            },
+            
+            // --- NUOVI SETTORI INSERITI ---
+            {
+                id: 'chimica', name: 'Chimica', color: 'var(--col-chimica)', exportShare: '6,2%', productivity: '98 k€/addetto', prodLevel: 'prod-high', totalTurnover: '50+ Mld €',
+                desc: 'Fortemente integrato con Pharma e Gomma/Plastica. Focus su specialità e Chimica Verde.',
+                topCompanies: ['Versalis (Eni)', 'Basf Italia', 'Novamont', 'SABIC', 'Solvay Italia'],
+                districts: [
+                    { name: 'Polo Chimico Lombardo', lat: 45.28, lng: 9.35, turnover: 12.0, workers: 15000, notes: 'Specialità, farmaceutica (Zeta Farmaceutici).' },
+                    { name: 'Novara Chimica Verde', lat: 45.44, lng: 8.62, turnover: 3.5, workers: 4000, notes: 'Mater-Bi, bioplastiche (Novamont).' },
+                    { name: 'Sardegna Chimica (Porto Torres)', lat: 40.85, lng: 8.35, turnover: 2.5, workers: 3000, notes: 'Riconversione chimica verde (ex-Eni/Novamont).' }
+                ]
+            },
+            {
+                id: 'gommaplastica', name: 'Gomma e Plastica', color: 'var(--col-gommaplastica)', exportShare: '4,1%', productivity: '55 k€/addetto', prodLevel: 'prod-med', totalTurnover: '35 Mld €',
+                desc: 'Settore chiave per Automotive e Packaging. Forte impatto del costo energia.',
+                topCompanies: ['Pirelli', 'Michelin (Cuneo)', 'Gruppo Sapio', 'Aliplast', 'Polynt'],
+                districts: [
+                    { name: 'Lombardia Plastica (Varese)', lat: 45.8, lng: 8.8, turnover: 8.0, workers: 18000, notes: 'Manufatti, imballaggi (Varese, Bergamo).' },
+                    { name: 'Polo Gomma (MI/TO)', lat: 45.4, lng: 9.2, turnover: 7.0, workers: 10000, notes: 'Pirelli (Pneumatici) e componentistica auto.' },
+                    { name: 'Emilia Plastica', lat: 44.5, lng: 11.5, turnover: 5.5, workers: 9000, notes: 'Componenti auto, packaging.' }
+                ]
+            },
+            {
+                id: 'elettricita', name: 'Apparecchiature Elettriche', color: 'var(--col-elettricita)', exportShare: '3,8%', productivity: '78 k€/addetto', prodLevel: 'prod-high', totalTurnover: '25 Mld €',
+                desc: 'Cruciale per la transizione energetica (smart grid, colonnine, domotica).',
+                topCompanies: ['ABB Italia', 'Schneider Electric', 'Gewiss', 'BTicino', 'Elettronica SpA'],
+                districts: [
+                    { name: 'Lombardia Nord', lat: 45.8, lng: 9.0, turnover: 9.0, workers: 15000, notes: 'Componenti elettrici, domotica (BTicino).' },
+                    { name: 'Veneto/Friuli (PD/VI)', lat: 45.5, lng: 12.0, turnover: 6.0, workers: 12000, notes: 'Quadri elettrici, automazione industriale.' }
+                ]
+            },
+            {
+                id: 'elettronica', name: 'Elettronica/ICT (HW)', color: 'var(--col-elettronica)', exportShare: '2,5%', productivity: '110 k€/addetto', prodLevel: 'prod-high', totalTurnover: '15 Mld €',
+                desc: 'Microelettronica (chip, semiconduttori) e difesa. Altissima specializzazione.',
+                topCompanies: ['STMicroelectronics', 'Leonardo (Elettronica)', 'Selex', 'Microchip', 'TTI Group'],
+                districts: [
+                    { name: 'Polo Catania-Siracusa', lat: 37.5, lng: 15.1, turnover: 4.5, workers: 12000, notes: 'STMicroelectronics (semiconduttori, chip).' },
+                    { name: 'Lombardia/Piemonte (MI/TO)', lat: 45.4, lng: 9.0, turnover: 6.0, workers: 15000, notes: 'R&D, elettronica professionale, difesa.' }
+                ]
+            },
+            {
+                id: 'legnocarta', name: 'Legno, Carta e Stampa', color: 'var(--col-legnocarta)', exportShare: '3,0%', productivity: '45 k€/addetto', prodLevel: 'prod-low', totalTurnover: '30 Mld €',
+                desc: 'Settore eterogeneo (cellulosa, packaging cartaceo, stampa).',
+                topCompanies: ['Burgo Group', 'Fedrigoni', 'Cartiere del Garda', 'Rotolificio Bergamasco'],
+                districts: [
+                    { name: 'Friuli Carta', lat: 45.8, lng: 13.0, turnover: 5.0, workers: 8000, notes: 'Cartiere e lavorazione carta (Fedrigoni).' },
+                    { name: 'Veneto (TV/VI) Legno', lat: 45.8, lng: 12.0, turnover: 4.0, workers: 10000, notes: 'Semilavorati e pannelli.' }
+                ]
+            },
+            {
+                id: 'mobili', name: 'Mobili e Arredamento', color: 'var(--col-mobili)', exportShare: '4,5%', productivity: '50 k€/addetto', prodLevel: 'prod-low', totalTurnover: '20 Mld €',
+                desc: 'Eccellenza del design, ma bassa produttività per addetto.',
+                topCompanies: ['Poltrona Frau', 'B&B Italia', 'Molteni Group', 'Scavolini', 'Natuzzi'],
+                districts: [
+                    { name: 'Brianza (MI/MB) Design', lat: 45.65, lng: 9.25, turnover: 6.5, workers: 18000, notes: 'Alta gamma, contract e design (B&B, Molteni).' },
+                    { name: 'Pordenone (Friuli) Mobili', lat: 45.9, lng: 12.7, turnover: 4.0, workers: 10000, notes: 'Cucine e zona giorno (Arredamento Friulano).' }
+                ]
+            }
+        ];
+
+        let map;
+        let markers = [];
+        let currentSector = sectors[0]; // Settore di default
+
+        // Inizializza Mappa
+        function initMap() {
+            map = L.map('map', { center: [42.5, 12.5], zoom: 6, zoomControl: false });
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19
+            }).addTo(map);
+            L.control.zoom({ position: 'topright' }).addTo(map);
+
+            renderSidebar();
+            selectSector(0); // Seleziona il primo settore all'avvio
+        }
+
+        // Calcolo Raggio Bolla (Area proportionale al valore)
+        function getRadius(turnoverBillion) {
+            const scaleFactor = 1000; 
+            return Math.sqrt((turnoverBillion * scaleFactor) / Math.PI);
+        }
+
+        // Renderizza Sidebar e Gestisce la Selezione
+        function renderSidebar() {
+            const container = document.getElementById('sectorList');
+            container.innerHTML = sectors.map((s, index) => `
+                <div class="sector-card" onclick="selectSector(${index})" id="card-${index}">
+                    <div class="sector-header">
+                        <span class="sector-title" style="color:${s.color}">${s.name}</span>
+                        <span class="sector-export">Export: ${s.exportShare}</span>
+                    </div>
+                    <p style="font-size:0.8rem; color:#64748b; margin-bottom:8px;">${s.desc.substring(0, 80)}...</p>
+                    <div class="kpi-grid">
+                        <div class="kpi-item">Fatturato Tot.<span class="kpi-value">${s.totalTurnover}</span></div>
+                        <div class="kpi-item">Produttività<span class="kpi-value">${s.productivity}</span></div>
+                    </div>
+                    <span class="prod-badge ${s.prodLevel}">
+                        ${s.prodLevel === 'prod-high' ? 'Alta Efficienza' : (s.prodLevel === 'prod-med' ? 'Media Efficienza' : 'Bassa Efficienza')}
+                    </span>
+                </div>
+            `).join('');
+        }
+
+        function selectSector(index) {
+            // UI Update
+            document.querySelectorAll('.sector-card').forEach(c => c.classList.remove('active'));
+            document.getElementById(`card-${index}`).classList.add('active');
+
+            currentSector = sectors[index];
+
+            // Aggiorna Panel
+            updateInfoPanel(currentSector);
+            
+            // Re-render Mappa
+            renderMap(currentSector);
+            
+            // Riporta la Tab alla Panoramica
+            const defaultTab = document.querySelector('.tab-btn[data-tab="panoramica"]');
+            switchTab('panoramica', { target: defaultTab });
+        }
+
+        function renderMap(sector) {
+            markers.forEach(m => map.removeLayer(m));
+            markers = [];
+
+            sector.districts.forEach(d => {
+                const radius = getRadius(d.turnover);
+                
+                const popupContent = `
+                    <div style="min-width:200px">
+                        <h3 style="color:${sector.color}">${d.name}</h3>
+                        <p class="popup-stat" style="font-size:1.1rem; margin-bottom:5px;">€ ${d.turnover} Mld</p>
+                        <p><strong>Addetti:</strong> ${d.workers.toLocaleString()}</p>
+                        <hr style="margin:5px 0; border:0; border-top:1px solid #eee;">
+                        <p style="font-style:italic;">${d.notes}</p>
+                    </div>
+                `;
+
+                const marker = L.circleMarker([d.lat, d.lng], {
+                    color: 'white', weight: 2, fillColor: sector.color, fillOpacity: 0.7, radius: radius
+                })
+                .bindPopup(popupContent)
+                .addTo(map);
+
+                marker.on('mouseover', function (e) {
+                    this.openPopup(); this.setStyle({ weight: 4, fillOpacity: 0.9 });
+                });
+                marker.on('mouseout', function (e) {
+                    this.setStyle({ weight: 2, fillOpacity: 0.7 });
+                });
+
+                markers.push(marker);
+            });
+
+            if (markers.length > 0) {
+                const group = new L.featureGroup(markers);
+                map.fitBounds(group.getBounds().pad(0.2));
+            }
+        }
+        
+        // --- FUNZIONI SCHEDE DI DETTAGLIO ---
+
+        function updateInfoPanel(sector) {
+            const panel = document.getElementById('infoPanel');
+            panel.classList.add('visible');
+            
+            // 1. Panoramica
+            document.getElementById('panoramica').innerHTML = `
+                <h3 style="color:${sector.color}; margin-bottom: 10px;">${sector.name}</h3>
+                <p style="margin-bottom: 15px;">${sector.desc}</p>
+                <div class="kpi-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+                    <div class="kpi-item">Fatturato<span class="kpi-value">${sector.totalTurnover}</span></div>
+                    <div class="kpi-item">Export Share<span class="kpi-value">${sector.exportShare}</span></div>
+                    <div class="kpi-item">Produttività<span class="kpi-value">${sector.productivity}</span></div>
+                </div>
+            `;
+
+            // 2. Top Player
+            document.getElementById('topPlayers').innerHTML = `
+                <h4 style="color:${sector.color}; margin-bottom: 10px;">Le Aziende Leader</h4>
+                <ul class="company-list">
+                    ${sector.topCompanies.map(c => `
+                        <li class="company-item">
+                            <span class="company-name">→ ${c}</span>
+                        </li>
+                    `).join('')}
+                </ul>
+            `;
+
+            // 3. Analisi Distretti
+            document.getElementById('distrettiDettaglio').innerHTML = `
+                <h4 style="color:${sector.color}; margin-bottom: 10px;">I Poli Produttivi Mappati</h4>
+                <ul class="district-list">
+                    ${sector.districts.map(d => `
+                        <li class="district-item">
+                            <h4>${d.name} (${d.turnover} Mld €)</h4>
+                            <p class="company-desc">Addetti: ${d.workers.toLocaleString()}. ${d.notes}</p>
+                        </li>
+                    `).join('')}
+                </ul>
+            `;
+        }
+
+        function switchTab(tabName, event) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(tabName).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        // Init App
+        window.addEventListener('DOMContentLoaded', initMap);
+
+    </script>
+</body>
+</html>
